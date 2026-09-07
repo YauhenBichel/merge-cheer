@@ -1,18 +1,28 @@
 name: Celebrate merge
 
-# Live demo in the wild: comment a GIF on the next merge here.
-# Checkout is the default branch only — never the pull request
-# head — so `uses: ./` can load action.yml after a fork merge.
+# Live demo in the wild: GIF on merge, on close, and when a
+# reviewer asks for more work. Checkout is the default branch
+# only — never the pull request head.
 on:
   pull_request_target:
     types: [closed]
+  pull_request_review:
+    types: [submitted]
 
 permissions:
   pull-requests: write
 
 jobs:
   celebrate:
-    if: github.event.pull_request.merged && github.event.pull_request.user.type != 'Bot'
+    if: >
+      github.event.pull_request.user.type != 'Bot'
+      && (
+        github.event_name != 'pull_request_review'
+        || (
+          github.event.review.state == 'changes_requested'
+          && github.event.review.user.type != 'Bot'
+        )
+      )
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

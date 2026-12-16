@@ -1363,10 +1363,59 @@ _MODEL_LINE_UNSAFE = re.compile(
 )
 
 
-def model_line_ok(title: str, line: str, files: list[str] | None = None) -> bool:
-    """A model reply is used only as one short plain line about this change."""
+# A word that looks like a file: a name with a common extension, with or
+# without a path in front. Bare words like "README" are not counted.
+_FILE_EXTENSIONS = (
+    "py|pyi|js|mjs|cjs|ts|tsx|jsx|go|rs|java|kt|kts|scala|rb|php|cs|swift|"
+    "c|cc|cpp|cxx|h|hh|hpp|m|mm|sh|bash|zsh|ps1|md|rst|txt|adoc|yml|yaml|"
+    "json|toml|ini|cfg|conf|xml|html|htm|css|scss|sass|less|vue|svelte|sql|"
+    "lock|gradle|tf|proto|graphql|gif|png|jpg|jpeg|svg|webp|ipynb|env|"
+    "dockerfile|mk|cmake|lua|dart|ex|exs|erl|hs|ml|r|jl|pl|bat"
+)
+_FILE_WORD = re.compile(
+    rf"(?<![\w@./-])((?:[\w.-]+/)*[\w-][\w.-]*\.(?:{_FILE_EXTENSIONS}))(?![\w/-])",
+    re.I,
+)
+# Advice or a "next step" is something the pull request never said.
+_MODEL_ADVICE = re.compile(
+    r"\b(?:next(?:\s+steps?|\s+up|\s+time)|consider(?:ing)?|you\s+(?:should|could|"
+    r"might|may|can)|should|try\s+(?:to|adding|using)|don'?t\s+forget|"
+    r"make\s+sure|remember\s+to|follow[\s-]?ups?|todo|going\s+forward)\b",
+    re.I,
+)
+
+
+def _invented_files(line: str, known: list[str], facts: str) -> list[str]:
+    """File-like words in the line that are not in the files or the facts."""
+    paths = {(name or "").strip().replace("\\", "/").lower() for name in known}
+    paths.update(word.lower() for word in _FILE_WORD.findall(facts or ""))
+    allowed = paths | {path.rsplit("/", 1)[-1] for path in paths}
+    return [
+        word
+        for word in _FILE_WORD.findall(line or "")
+        if word.lower() not in allowed
+        and word.lower().rsplit("/", 1)[-1] not in allowed
+    ]
+
+
+def model_line_ok(
+    title: str,
+    line: str,
+    files: list[str] | None = None,
+    body: str = "",
+) -> bool:
+    """A model reply is used only as one short plain line about this change.
+
+    It may only reword facts we sent: no other people (any @mention but
+    @{author} is refused), no file we did not pass, and no advice.
+    """
     text = (line or "").strip()
     if not text or len(text) > MODEL_LINE_MAX or _MODEL_LINE_UNSAFE.search(line or ""):
+        return False
+    facts = f"{title or ''}\n{body or ''}"
+    if _invented_files(text, list(files or []), facts):
+        return False
+    if _MODEL_ADVICE.search(text) and not _MODEL_ADVICE.search(title or ""):
         return False
     return cheer_is_specific(title, text, files)
 
@@ -1482,7 +1531,10 @@ def _ask_model(
         'Reply with JSON only: {"message": "<one short line>"}. '
         "The message must mention something from the title or from "
         "the file names we sent. "
-        "Do not invent file names or people. "
+        "Only reword the facts in the JSON we send. "
+        "Never name a person other than @{author} or {authors}, never "
+        "name a file that is not in files, and never give advice or a "
+        "next step. A line that does is thrown away. "
         "Do not write a generic thanks. "
         "Use @{author} or {authors} so GitHub notifies them. "
         "No slurs, no adult content, no violence."
@@ -1526,7 +1578,7 @@ def _ask_model(
             ) else {}
             content = str(message.get("content") or "")
     line = _parse_model_payload(content)
-    if not line or not model_line_ok(title, line, names):
+    if not line or not model_line_ok(title, line, names, excerpt):
         print("model skipped: generic or unsafe", file=sys.stderr)
         return None
     print(f"model: message={line}", file=sys.stderr)

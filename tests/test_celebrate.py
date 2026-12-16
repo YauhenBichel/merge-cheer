@@ -1494,7 +1494,7 @@ class CelebrateTest(unittest.TestCase):
         self.assertEqual(celebrate.model_system("other"), merge)
         for text in (merge, changes, closed):
             self.assertIn("JSON only", text)
-            self.assertIn("Do not invent file names or people", text)
+            self.assertIn("Never name a person other than @{author}", text)
         saved = {
             key: os.environ.pop(key, None)
             for key in ("MODEL", "MODEL_API_KEY", "MODEL_BASE_URL", "GITHUB_TOKEN")
@@ -1534,6 +1534,126 @@ class CelebrateTest(unittest.TestCase):
                     "merge", "fix: login form", "", "alice", "@alice", ["src/login.py"]
                 )
             )
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_model_line_with_an_invented_login_is_dropped(self) -> None:
+        celebrate = _load()
+        title = "fix: login form"
+        self.assertTrue(
+            celebrate.model_line_ok(title, "Login form landed — thank you @{author}.")
+        )
+        for line in (
+            "Login form landed — thank you @not-in-the-pr.",
+            "Login form landed — thanks @{author} and @someone-else.",
+        ):
+            self.assertFalse(celebrate.model_line_ok(title, line), line)
+
+    def test_model_line_with_an_invented_file_is_dropped(self) -> None:
+        celebrate = _load()
+        title = "fix: login form"
+        files = ["src/login.py", "docs/LOGIN.md"]
+        for line in (
+            "Login form fixed in src/login.py — thank you @{author}.",
+            "Login form fixed in login.py — thank you @{author}.",
+            "Login form notes in LOGIN.md — thank you @{author}.",
+        ):
+            self.assertTrue(celebrate.model_line_ok(title, line, files), line)
+        for line in (
+            "Login form fixed in src/auth.py — thank you @{author}.",
+            "Login form and settings.yml landed — thank you @{author}.",
+        ):
+            self.assertFalse(celebrate.model_line_ok(title, line, files), line)
+        # A file named in the title or body we sent is a fact too.
+        self.assertTrue(
+            celebrate.model_line_ok(
+                "docs: tidy CONTRIBUTING.md",
+                "CONTRIBUTING.md is tidy — thank you @{author}.",
+            )
+        )
+        self.assertTrue(
+            celebrate.model_line_ok(
+                "fix: login form",
+                "Login form and form.css landed — thank you @{author}.",
+                [],
+                "Moves the styles to form.css.",
+            )
+        )
+        # Version numbers and plain words are not files.
+        self.assertTrue(
+            celebrate.model_line_ok(
+                "feat: login v2.0", "Login v2.0 is in — thank you @{author}."
+            )
+        )
+
+    def test_model_line_with_advice_is_dropped(self) -> None:
+        celebrate = _load()
+        title = "fix: login form"
+        for line in (
+            "Login form landed — next step: add tests, @{author}.",
+            "Login form landed; you should add docs @{author}.",
+            "Login form is in — consider a follow-up @{author}.",
+            "Login form is in — make sure to update the README @{author}.",
+        ):
+            self.assertFalse(celebrate.model_line_ok(title, line), line)
+        # Advice words are fine when the title itself says them.
+        self.assertTrue(
+            celebrate.model_line_ok(
+                "docs: next steps page",
+                "The next steps page is in — thank you @{author}.",
+            )
+        )
+
+    def test_model_line_generic_thanks_still_dropped(self) -> None:
+        celebrate = _load()
+        for line in (
+            "Thanks @{author}!",
+            "Merged — thank you @{author}.",
+            "Thank you for the work {authors}.",
+        ):
+            self.assertFalse(celebrate.model_line_ok("fix: login form", line), line)
+
+    def test_model_invented_reply_falls_back_to_the_stdlib_line(self) -> None:
+        celebrate = _load()
+        saved = {
+            key: os.environ.pop(key, None)
+            for key in ("MODEL", "MODEL_API_KEY", "MODEL_BASE_URL", "GITHUB_TOKEN")
+        }
+        try:
+            os.environ["MODEL_API_KEY"] = "sk-test"
+            os.environ["MODEL"] = "gpt-4o-mini"
+            seen: list[dict] = []
+            reply = {"text": ""}
+
+            def fake(_url, _token, method="GET", payload=None, headers=None):
+                seen.append(payload or {})
+                return {
+                    "choices": [
+                        {"message": {"content": json.dumps({"message": reply["text"]})}}
+                    ]
+                }
+
+            celebrate._http_json = fake  # type: ignore[method-assign]
+            for text in (
+                "Login form landed — thanks @not-in-the-pr.",
+                "Login form landed in src/auth.py — thanks @{author}.",
+                "Login form landed — next step: add tests @{author}.",
+            ):
+                reply["text"] = text
+                with redirect_stderr(io.StringIO()) as err:
+                    got = celebrate.ask_model(
+                        "merge", "fix: login form", "", "alice", "@alice",
+                        ["src/login.py"],
+                    )
+                self.assertIsNone(got, text)
+                self.assertIn("generic or unsafe", err.getvalue())
+            system = seen[0]["messages"][0]["content"]
+            self.assertIn("never name a file that is not in files", system)
+            self.assertIn("never give advice", system)
         finally:
             for key, value in saved.items():
                 if value is None:

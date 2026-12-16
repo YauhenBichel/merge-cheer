@@ -136,6 +136,12 @@ without merge it is kind and names the attempt, with no joke. The reply
 is still JSON with one line, and a generic or off-topic line still falls
 back to the stdlib copy.
 
+The model may only reword facts it was sent: the title, a body excerpt,
+the people we resolved, and the file names we fetched. A line that
+mentions anyone but `@{author}` / `{authors}`, names a file we did not
+send, or gives advice (“next step: add tests”) is dropped, and the
+stdlib line is posted instead.
+
 If the model cannot be reached — no reply within 20 seconds, a network
 error, a strange reply, or a malformed key or base URL — the default
 thank-you is posted anyway. The job logs `model skipped: <reason>` and a

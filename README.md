@@ -135,6 +135,12 @@ falls back to the stdlib line.
 the stdlib line — it is not retried. The Action still does not check
 out the pull request head.
 
+The model may only reword facts it was sent: the title, a body excerpt,
+the people we resolved, and the file names we fetched. A line that
+mentions anyone but `@{author}` / `{authors}`, names a file we did not
+send, or gives advice (“next step: add tests”) is dropped, and the
+stdlib line is posted instead.
+
 If the model cannot be reached — no reply within 20 seconds, a network
 error, a strange reply, or a malformed key or base URL — the default
 thank-you is posted anyway. The job logs `model skipped: <reason>` and a

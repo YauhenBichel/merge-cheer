@@ -696,8 +696,8 @@ class CelebrateTest(unittest.TestCase):
         self.assertIn("GIF on merge", html)
         self.assertIn("What happens on merge", html)
         self.assertIn("Merged — thank you @alice", html)
-        self.assertIn("Merged the readme", html)
-        self.assertIn("Merged the readme", readme)
+        self.assertIn("Merged the README", html)
+        self.assertIn("Merged the README", readme)
         self.assertIn("random theme", html)
         self.assertIn("random theme", readme)
         self.assertIn("topic: title", readme)
@@ -1408,7 +1408,7 @@ class CelebrateTest(unittest.TestCase):
                 "en",
                 "merge",
             ),
-            "Merged the readme — thank you @{author}.",
+            "Merged the README — thank you @{author}.",
         )
         self.assertEqual(
             celebrate.with_title_hint(
@@ -1426,7 +1426,7 @@ class CelebrateTest(unittest.TestCase):
                 "es",
                 "merge",
             ),
-            "Fusionado readme — gracias @{author}.",
+            "Fusionado README — gracias @{author}.",
         )
         self.assertEqual(
             celebrate.with_title_hint(
@@ -1444,11 +1444,11 @@ class CelebrateTest(unittest.TestCase):
         )
         self.assertEqual(
             celebrate.title_phrase("chore: pin readme-contributors to v1.9.2"),
-            "pin readme-contributors v1.9.2",
+            "pin readme-contributors",
         )
         self.assertEqual(
             celebrate.work_hint("feat: add python client", ["README.md"]),
-            "python client",
+            "README",
         )
         self.assertEqual(
             celebrate.with_title_hint(
@@ -1458,7 +1458,7 @@ class CelebrateTest(unittest.TestCase):
                 "merge",
                 ["README.md"],
             ),
-            "Merged the python client — thank you @{author}.",
+            "Merged the README — thank you @{author}.",
         )
         self.assertTrue(
             celebrate.cheer_is_specific(
@@ -1477,6 +1477,39 @@ class CelebrateTest(unittest.TestCase):
         self.assertEqual(celebrate.LOCALES["en"], celebrate.DEFAULT_MESSAGES)
         for code, pack in celebrate.LOCALES.items():
             self.assertEqual(set(pack), set(celebrate.DEFAULT_MESSAGES), code)
+
+    def test_work_hint_prefers_a_clean_title_phrase(self) -> None:
+        celebrate = _load()
+        fixture = Path(__file__).parent / "fixtures" / "work_hints.json"
+        for case in json.loads(fixture.read_text(encoding="utf-8")):
+            with self.subTest(title=case["title"], files=case["files"]):
+                self.assertEqual(
+                    celebrate.work_hint(case["title"], case["files"]),
+                    case["hint"],
+                )
+                self.assertEqual(
+                    celebrate.with_title_hint(
+                        "Merged — thank you @{author}.",
+                        case["title"],
+                        "en",
+                        "merge",
+                        case["files"],
+                    ),
+                    case["line"],
+                )
+
+    def test_work_hint_is_one_or_two_words(self) -> None:
+        celebrate = _load()
+        self.assertEqual(
+            celebrate.title_phrase("feat: login form error copy and spacing"),
+            "login form",
+        )
+        self.assertTrue(celebrate.is_weak_hint("python client"))
+        self.assertFalse(celebrate.is_weak_hint("login form"))
+        self.assertEqual(celebrate.display_hint("readme"), "README")
+        self.assertEqual(
+            celebrate.display_hint("readme-contributors"), "readme-contributors"
+        )
 
     def test_model_warns_when_the_api_key_is_missing(self) -> None:
         celebrate = _load()
@@ -1578,19 +1611,19 @@ class CelebrateTest(unittest.TestCase):
             os.environ["DRY_RUN"] = "1"
             os.environ["PR_AUTHOR"] = "alice"
             os.environ["PR_NUMBER"] = "1"
-            os.environ["PR_TITLE"] = "feat: add python client"
+            os.environ["PR_TITLE"] = "fix: login form"
             os.environ["GITHUB_TOKEN"] = "token"
             os.environ["GITHUB_REPOSITORY"] = "org/repo"
             celebrate.list_github_comments = lambda *_a, **_k: []  # type: ignore[method-assign]
             celebrate.list_pr_commit_messages = lambda *_a, **_k: []  # type: ignore[method-assign]
-            celebrate.list_pr_files = lambda *_a, **_k: ["README.md"]  # type: ignore[method-assign]
+            celebrate.list_pr_files = lambda *_a, **_k: ["src/celebrate.py"]  # type: ignore[method-assign]
             buf = io.StringIO()
             with redirect_stdout(buf):
                 code = celebrate.main()
             out = buf.getvalue()
             self.assertEqual(code, 0)
-            self.assertIn("Merged the python client — thank you @alice.", out)
-            self.assertNotIn("Merged the readme", out)
+            self.assertIn("Merged the login form — thank you @alice.", out)
+            self.assertNotIn("celebrate", out.split("\n")[1])
         finally:
             for key, value in saved.items():
                 if value is None:

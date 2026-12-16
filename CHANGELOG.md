@@ -12,3 +12,7 @@ Notable changes to Merge Cheer. Releases and their full notes are on the
   on a changes request, the merge size, and `merged_by`, who is now
   thanked with the authors. The stdlib merge line says how many files
   landed (#103).
+- The model's system prompt has a mood for each moment: glad on merge,
+  supportive on changes requested (no review quotes, no reviewer ping),
+  kind on close (no joke). Same JSON reply, same 60-token limit, same
+  stdlib fallback. (#116)

@@ -1573,6 +1573,38 @@ def ask_model(
     return line if isinstance(line, str) else None
 
 
+MODEL_VOICES = {
+    "merge": "Mood: glad and short. Name what landed.",
+    "changes": (
+        "Mood: supportive. Name the work. Do not quote the review "
+        "and do not mention or ping the reviewer."
+    ),
+    "closed": "Mood: kind. Name the attempt. No joke.",
+}
+
+
+def model_system(moment: str) -> str:
+    """System prompt for one moment: shared rules plus that moment's mood."""
+    return (
+        "You write one G-rated pull-request thank-you that is about "
+        "this pull request. "
+        f"{MODEL_VOICES.get(moment, MODEL_VOICES['merge'])} "
+        'Reply with JSON only: {"message": "<one short line>"}. '
+        "The message must mention something from the title or from "
+        "the file names we sent. "
+        "Only reword the facts in the JSON we send. "
+        "Never name a person other than @{author} or {authors}, never "
+        "name a file that is not in files, and never give advice or a "
+        "next step. A line that does is thrown away. "
+        "Do not write a generic thanks. "
+        "Use @{author} or {authors} so GitHub notifies them. "
+        "When review is sent, name the work it asks for, short and kind; "
+        "do not quote it. When size is sent, you may say how much landed. "
+        "merged_by is already thanked in {authors}. "
+        "No slurs, no adult content, no violence."
+    )
+
+
 def _ask_model(
     moment: str,
     title: str,
@@ -1602,23 +1634,7 @@ def _ask_model(
     excerpt = (body or "")[:200]
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     names = [name for name in (files or []) if name][:20]
-    system = (
-        "You write one G-rated pull-request thank-you that is about "
-        "what just landed. "
-        'Reply with JSON only: {"message": "<one short line>"}. '
-        "The message must mention something from the title or from "
-        "the file names we sent. "
-        "Only reword the facts in the JSON we send. "
-        "Never name a person other than @{author} or {authors}, never "
-        "name a file that is not in files, and never give advice or a "
-        "next step. A line that does is thrown away. "
-        "Do not write a generic thanks. "
-        "Use @{author} or {authors} so GitHub notifies them. "
-        "When review is sent, name the work it asks for, short and kind; "
-        "do not quote it. When size is sent, you may say how much landed. "
-        "merged_by is already thanked in {authors}. "
-        "No slurs, no adult content, no violence."
-    )
+    system = model_system(moment)
     user = json.dumps(
         {
             "moment": moment,

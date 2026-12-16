@@ -1651,6 +1651,69 @@ class CelebrateTest(unittest.TestCase):
         for code, pack in celebrate.LOCALES.items():
             self.assertEqual(set(pack), set(celebrate.DEFAULT_MESSAGES), code)
 
+    def test_model_voice_changes_with_the_moment(self) -> None:
+        celebrate = _load()
+        merge = celebrate.model_system("merge")
+        changes = celebrate.model_system("changes")
+        closed = celebrate.model_system("closed")
+        self.assertEqual(len({merge, changes, closed}), 3)
+        self.assertIn("glad", merge)
+        self.assertIn("Name what landed", merge)
+        self.assertIn("supportive", changes)
+        self.assertIn("Do not quote the review", changes)
+        self.assertIn("ping the reviewer", changes)
+        self.assertIn("kind", closed)
+        self.assertIn("No joke", closed)
+        self.assertEqual(celebrate.model_system("other"), merge)
+        for text in (merge, changes, closed):
+            self.assertIn("JSON only", text)
+            self.assertIn("Never name a person other than @{author}", text)
+        saved = {
+            key: os.environ.pop(key, None)
+            for key in ("MODEL", "MODEL_API_KEY", "MODEL_BASE_URL", "GITHUB_TOKEN")
+        }
+        try:
+            os.environ["MODEL_API_KEY"] = "sk-test"
+            os.environ["MODEL"] = "gpt-4o-mini"
+            seen: list[dict] = []
+            replies = iter(
+                [
+                    "The login form fix is close — you have this @{author}.",
+                    "Thanks @{author}!",
+                    "Great job on the dashboard rewrite — thanks @{author}.",
+                ]
+            )
+
+            def fake(_url, _token, method="GET", payload=None, headers=None):
+                seen.append(payload or {})
+                line = next(replies)
+                return {"choices": [{"message": {"content": json.dumps({"message": line})}}]}
+
+            celebrate._http_json = fake  # type: ignore[method-assign]
+            self.assertEqual(
+                celebrate.ask_model(
+                    "changes", "fix: login form", "", "alice", "@alice", ["src/login.py"]
+                ),
+                "The login form fix is close — you have this @{author}.",
+            )
+            self.assertEqual(seen[0]["messages"][0]["content"], changes)
+            self.assertEqual(seen[0]["max_tokens"], 60)
+            self.assertIsNone(
+                celebrate.ask_model("closed", "fix: login form", "", "alice", "@alice")
+            )
+            self.assertEqual(seen[1]["messages"][0]["content"], closed)
+            self.assertIsNone(
+                celebrate.ask_model(
+                    "merge", "fix: login form", "", "alice", "@alice", ["src/login.py"]
+                )
+            )
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
     def test_model_line_with_an_invented_login_is_dropped(self) -> None:
         celebrate = _load()
         title = "fix: login form"

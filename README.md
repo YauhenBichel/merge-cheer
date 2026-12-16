@@ -137,6 +137,13 @@ thanked with the authors when they are not the author and not a bot.
 Without a model key the stdlib merge line says how many files landed,
 for example `Merged the login form (3 files) — thank you @alice and @carol.`
 
+The model gets a short mood for each moment. On merge it is glad and
+names what landed. On changes requested it is supportive, names the
+work, and does not quote the review or ping the reviewer. On a close
+without merge it is kind and names the attempt, with no joke. The reply
+is still JSON with one line, and a generic or off-topic line still falls
+back to the stdlib copy.
+
 The model may only reword facts it was sent: the title, a body excerpt,
 the people we resolved, and the file names we fetched. A line that
 mentions anyone but `@{author}` / `{authors}`, names a file we did not

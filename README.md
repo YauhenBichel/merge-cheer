@@ -135,6 +135,13 @@ falls back to the stdlib line.
 the stdlib line — it is not retried. The Action still does not check
 out the pull request head.
 
+The model gets a short mood for each moment. On merge it is glad and
+names what landed. On changes requested it is supportive, names the
+work, and does not quote the review or ping the reviewer. On a close
+without merge it is kind and names the attempt, with no joke. The reply
+is still JSON with one line, and a generic or off-topic line still falls
+back to the stdlib copy.
+
 The model may only reword facts it was sent: the title, a body excerpt,
 the people we resolved, and the file names we fetched. A line that
 mentions anyone but `@{author}` / `{authors}`, names a file we did not

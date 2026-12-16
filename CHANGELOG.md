@@ -17,3 +17,7 @@ Notable changes to Merge Cheer. Releases and their full notes are on the
   form — you've got this @alice.`, `Closed the login form — thank you for
   the work @alice.` No hint keeps `Merged — thank you @alice.` Other
   locales and a pinned message are unchanged. (#117)
+- The model's system prompt has a mood for each moment: glad on merge,
+  supportive on changes requested (no review quotes, no reviewer ping),
+  kind on close (no joke). Same JSON reply, same 60-token limit, same
+  stdlib fallback. (#116)

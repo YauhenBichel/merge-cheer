@@ -5,6 +5,9 @@ Notable changes to Merge Cheer. Releases and their full notes are on the
 
 ## Unreleased
 
+- The model line is dropped when it names a person other than the
+  pull request's people, a file that was not sent, or gives advice; the
+  stdlib thank-you is posted instead (#108).
 - The cheer line uses GitHub event facts it already had: the review text
   on a changes request, the merge size, and `merged_by`, who is now
   thanked with the authors. The stdlib merge line says how many files

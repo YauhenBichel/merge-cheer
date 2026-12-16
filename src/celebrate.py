@@ -977,14 +977,79 @@ def collect_authors(
 
 
 def people_to_credit(
-    moment: str, author: str, pr_body: str, commit_text: str, reviewers: list[str]
+    moment: str,
+    author: str,
+    pr_body: str,
+    commit_text: str,
+    reviewers: list[str],
+    merged_by: str = "",
 ) -> list[str]:
-    """Co-authors and reviewers are thanked on merge only. A closed or
-    changes-requested pull request is its author's alone, so its text must not
-    let them make the bot mention anyone else."""
+    """Co-authors, reviewers and the person who clicked Merge are thanked on
+    merge only. A closed or changes-requested pull request is its author's
+    alone, so its text must not let them make the bot mention anyone else."""
     if moment != "merge":
         return collect_authors(author)
-    return collect_authors(author, pr_body, commit_text, extras=reviewers)
+    extras = list(reviewers) + ([merged_by] if merged_by else [])
+    return collect_authors(author, pr_body, commit_text, extras=extras)
+
+
+REVIEW_MAX = 200
+
+
+def _count(raw: str) -> int | None:
+    text = (raw or "").strip()
+    return int(text) if text.isdigit() else None
+
+
+def event_facts(
+    moment: str,
+    review_body: str = "",
+    additions: str = "",
+    deletions: str = "",
+    changed_files: str = "",
+    merged_by: str = "",
+    author: str = "",
+) -> dict[str, object]:
+    """Facts GitHub already sent with the event. No extra API call.
+
+    The review text is for a changes request only, the size and the person
+    who merged for a merge only. Bots and the author merging their own pull
+    request are left out of merged_by.
+    """
+    facts: dict[str, object] = {}
+    if moment == "changes":
+        review = re.sub(r"\s+", " ", (review_body or "").strip())[:REVIEW_MAX]
+        if review and is_grated(review):
+            facts["review"] = review
+    if moment == "merge":
+        size = {
+            key: value
+            for key, value in (
+                ("additions", _count(additions)),
+                ("deletions", _count(deletions)),
+                ("changed_files", _count(changed_files)),
+            )
+            if value is not None
+        }
+        if size:
+            facts["size"] = size
+        who = (merged_by or "").strip().lstrip("@")
+        if (
+            who
+            and who.lower() != (author or "").strip().lstrip("@").lower()
+            and not is_bot_author(who)
+        ):
+            facts["merged_by"] = who
+    return facts
+
+
+def size_hint(facts: dict[str, object] | None) -> str:
+    """Say "3 files" in the stdlib merge line when more than one file landed."""
+    size = (facts or {}).get("size")
+    count = size.get("changed_files") if isinstance(size, dict) else None
+    if isinstance(count, int) and count > 1:
+        return f"{count} files"
+    return ""
 
 
 def already_cheered(comments: object, moment: str = "merge") -> bool:
@@ -1317,15 +1382,23 @@ def with_title_hint(
     locale: str = "en",
     moment: str = "merge",
     files: list[str] | None = None,
+    facts: dict[str, object] | None = None,
 ) -> str:
-    """Put one work word in the default thank-you. Pinned copy is unchanged."""
+    """Put one work word in the default thank-you. Pinned copy is unchanged.
+
+    An English merge line also says how many files landed, when GitHub sent
+    the count and it is more than one.
+    """
     text = message or ""
     hint = work_hint(title, files)
     if not hint or hint in text.lower() or " — " not in text:
         return text
     loc = normalize_locale(locale)
+    size = size_hint(facts) if moment == "merge" else ""
     if loc == "en" and moment == "changes":
         insert = f" on {hint} — "
+    elif loc == "en" and size:
+        insert = f" the {hint} ({size}) — "
     elif loc == "en":
         insert = f" the {hint} — "
     elif loc == "ja":
@@ -1475,13 +1548,16 @@ def ask_model(
     author: str,
     authors: str,
     files: list[str] | None = None,
+    facts: dict[str, object] | None = None,
 ) -> str | None:
     """The model line, or None. Never raises and never runs past the deadline."""
     result: dict[str, object] = {}
 
     def run() -> None:
         try:
-            result["line"] = _ask_model(moment, title, body, author, authors, files)
+            result["line"] = _ask_model(
+                moment, title, body, author, authors, files, facts
+            )
         except Exception as exc:  # a model must never fail the job
             result["error"] = exc
 
@@ -1498,6 +1574,38 @@ def ask_model(
     return line if isinstance(line, str) else None
 
 
+MODEL_VOICES = {
+    "merge": "Mood: glad and short. Name what landed.",
+    "changes": (
+        "Mood: supportive. Name the work. Do not quote the review "
+        "and do not mention or ping the reviewer."
+    ),
+    "closed": "Mood: kind. Name the attempt. No joke.",
+}
+
+
+def model_system(moment: str) -> str:
+    """System prompt for one moment: shared rules plus that moment's mood."""
+    return (
+        "You write one G-rated pull-request thank-you that is about "
+        "this pull request. "
+        f"{MODEL_VOICES.get(moment, MODEL_VOICES['merge'])} "
+        'Reply with JSON only: {"message": "<one short line>"}. '
+        "The message must mention something from the title or from "
+        "the file names we sent. "
+        "Only reword the facts in the JSON we send. "
+        "Never name a person other than @{author} or {authors}, never "
+        "name a file that is not in files, and never give advice or a "
+        "next step. A line that does is thrown away. "
+        "Do not write a generic thanks. "
+        "Use @{author} or {authors} so GitHub notifies them. "
+        "When review is sent, name the work it asks for, short and kind; "
+        "do not quote it. When size is sent, you may say how much landed. "
+        "merged_by is already thanked in {authors}. "
+        "No slurs, no adult content, no violence."
+    )
+
+
 def _ask_model(
     moment: str,
     title: str,
@@ -1505,6 +1613,7 @@ def _ask_model(
     author: str,
     authors: str,
     files: list[str] | None = None,
+    facts: dict[str, object] | None = None,
 ) -> str | None:
     cfg = model_settings()
     if not cfg:
@@ -1526,20 +1635,7 @@ def _ask_model(
     excerpt = (body or "")[:200]
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     names = [name for name in (files or []) if name][:20]
-    system = (
-        "You write one G-rated pull-request thank-you that is about "
-        "what just landed. "
-        'Reply with JSON only: {"message": "<one short line>"}. '
-        "The message must mention something from the title or from "
-        "the file names we sent. "
-        "Only reword the facts in the JSON we send. "
-        "Never name a person other than @{author} or {authors}, never "
-        "name a file that is not in files, and never give advice or a "
-        "next step. A line that does is thrown away. "
-        "Do not write a generic thanks. "
-        "Use @{author} or {authors} so GitHub notifies them. "
-        "No slurs, no adult content, no violence."
-    )
+    system = model_system(moment)
     user = json.dumps(
         {
             "moment": moment,
@@ -1549,6 +1645,7 @@ def _ask_model(
             "author": author,
             "authors": authors,
             "files": names,
+            **(facts or {}),
         }
     )
     url = f"{base.rstrip('/')}/chat/completions"
@@ -1579,7 +1676,8 @@ def _ask_model(
             ) else {}
             content = str(message.get("content") or "")
     line = _parse_model_payload(content)
-    if not line or not model_line_ok(title, line, names, excerpt):
+    review = str((facts or {}).get("review") or "")
+    if not line or not model_line_ok(f"{title} {review}".strip(), line, names, excerpt):
         print("model skipped: generic or unsafe", file=sys.stderr)
         return None
     print(f"model: message={line}", file=sys.stderr)
@@ -1958,7 +2056,23 @@ def main() -> int:
             reviewers = list_pr_reviewers(token, repo, number)
         if message_is_default(moment, message):
             files = list_pr_files(token, repo, number)
-    logins = people_to_credit(moment, author, pr_body, commit_text, reviewers)
+    facts = event_facts(
+        moment,
+        os.environ.get("REVIEW_BODY", ""),
+        os.environ.get("PR_ADDITIONS", ""),
+        os.environ.get("PR_DELETIONS", ""),
+        os.environ.get("PR_CHANGED_FILES", ""),
+        os.environ.get("PR_MERGED_BY", ""),
+        author,
+    )
+    logins = people_to_credit(
+        moment,
+        author,
+        pr_body,
+        commit_text,
+        reviewers,
+        str(facts.get("merged_by") or ""),
+    )
     authors = format_authors(logins)
     group = ""
     # Opt-in, merges only, and never over a pinned topic.
@@ -1978,7 +2092,7 @@ def main() -> int:
     if not group:
         group = resolve_group(title, topic, association, number, pr_body)
     if message_is_default(moment, message):
-        hinted = ask_model(moment, title, pr_body, author, authors, files)
+        hinted = ask_model(moment, title, pr_body, author, authors, files, facts)
         if hinted:
             message = hinted
         else:
@@ -1991,6 +2105,7 @@ def main() -> int:
                 os.environ.get("LOCALE", ""),
                 moment,
                 files,
+                facts,
             )
     root = action_root()
     group, name = choose_gif(root, group, number)

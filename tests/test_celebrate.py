@@ -1172,6 +1172,179 @@ class CelebrateTest(unittest.TestCase):
                 else:
                     os.environ[key] = value
 
+    def test_event_facts_use_only_what_github_sent(self) -> None:
+        celebrate = _load()
+        long_review = "Please   cover\nthe empty password case. " * 20
+        facts = celebrate.event_facts(
+            "changes", long_review, "40", "12", "3", "carol", "alice"
+        )
+        self.assertEqual(set(facts), {"review"})
+        self.assertLessEqual(len(facts["review"]), celebrate.REVIEW_MAX)
+        self.assertTrue(facts["review"].startswith("Please cover the empty"))
+        self.assertEqual(celebrate.event_facts("changes", "   "), {})
+
+        facts = celebrate.event_facts(
+            "merge", "ignored on merge", "40", "", "3", "carol", "alice"
+        )
+        self.assertEqual(
+            facts,
+            {"size": {"additions": 40, "changed_files": 3}, "merged_by": "carol"},
+        )
+        self.assertEqual(
+            celebrate.event_facts("merge", additions="lots", merged_by="ALICE", author="alice"),
+            {},
+        )
+        self.assertEqual(
+            celebrate.event_facts("merge", merged_by="dependabot[bot]", author="alice"),
+            {},
+        )
+        self.assertEqual(celebrate.event_facts("closed", "x", "1", "1", "1", "carol"), {})
+        self.assertEqual(celebrate.size_hint({"size": {"changed_files": 3}}), "3 files")
+        self.assertEqual(celebrate.size_hint({"size": {"changed_files": 1}}), "")
+        self.assertEqual(celebrate.size_hint({}), "")
+        self.assertEqual(celebrate.size_hint(None), "")
+        self.assertEqual(
+            celebrate.people_to_credit("merge", "alice", "", "", ["bob"], "carol"),
+            ["alice", "bob", "carol"],
+        )
+        self.assertEqual(
+            celebrate.people_to_credit("changes", "alice", "", "", ["bob"], "carol"),
+            ["alice"],
+        )
+
+    def test_main_uses_github_event_facts_without_a_model(self) -> None:
+        celebrate = _load()
+        keys = (
+            "PR_TITLE", "PR_BODY", "PR_LABELS", "DRY_RUN", "PR_AUTHOR",
+            "PR_NUMBER", "EVENT_NAME", "PR_MERGED", "REVIEW_STATE",
+            "REVIEW_AUTHOR", "REVIEW_BODY", "PR_ADDITIONS", "PR_DELETIONS",
+            "PR_CHANGED_FILES", "PR_MERGED_BY", "GITHUB_OUTPUT",
+            "GITHUB_REPOSITORY", "GITHUB_TOKEN", "MODEL", "MODEL_API_KEY",
+            "MODEL_BASE_URL", "LOCALE",
+        )
+        saved = {key: os.environ.pop(key, None) for key in keys}
+        try:
+            os.environ.update(
+                {
+                    "DRY_RUN": "1",
+                    "PR_AUTHOR": "alice",
+                    "PR_NUMBER": "7",
+                    "PR_TITLE": "fix: login form",
+                    "GITHUB_REPOSITORY": "org/repo",
+                    "GITHUB_TOKEN": "fixture",
+                    "PR_MERGED": "true",
+                    "EVENT_NAME": "pull_request_target",
+                    "PR_ADDITIONS": "40",
+                    "PR_DELETIONS": "12",
+                    "PR_CHANGED_FILES": "3",
+                    "PR_MERGED_BY": "carol",
+                }
+            )
+            celebrate.list_github_comments = lambda *_a, **_k: []  # type: ignore[method-assign]
+            celebrate.list_pr_commit_messages = lambda *_a, **_k: []  # type: ignore[method-assign]
+            celebrate.list_pr_reviewers = lambda *_a, **_k: []  # type: ignore[method-assign]
+            celebrate.list_pr_files = lambda *_a, **_k: []  # type: ignore[method-assign]
+            buf = io.StringIO()
+            with redirect_stdout(buf), redirect_stderr(io.StringIO()):
+                self.assertEqual(celebrate.main(), 0)
+            self.assertIn(
+                "Merged the login form (3 files) — thank you @alice and @carol.",
+                buf.getvalue(),
+            )
+
+            # The author merging their own pull request is not thanked twice.
+            os.environ["PR_MERGED_BY"] = "Alice"
+            os.environ["PR_CHANGED_FILES"] = "1"
+            buf = io.StringIO()
+            with redirect_stdout(buf), redirect_stderr(io.StringIO()):
+                celebrate.main()
+            self.assertIn("Merged the login form — thank you @alice.", buf.getvalue())
+
+            # A changes request never mentions the person who merged.
+            for key in ("PR_MERGED", "EVENT_NAME"):
+                os.environ.pop(key)
+            os.environ.update(
+                {
+                    "REVIEW_STATE": "changes_requested",
+                    "REVIEW_AUTHOR": "bob",
+                    "REVIEW_BODY": "Please cover the empty password case.",
+                    "PR_MERGED_BY": "carol",
+                }
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf), redirect_stderr(io.StringIO()):
+                celebrate.main()
+            out = buf.getvalue()
+            self.assertIn("A bit more work on login form — you have this @alice.", out)
+            self.assertNotIn("@carol", out)
+            self.assertNotIn("@bob", out)
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+    def test_model_prompt_carries_github_event_facts(self) -> None:
+        celebrate = _load()
+        saved = {
+            key: os.environ.pop(key, None)
+            for key in ("MODEL", "MODEL_API_KEY", "MODEL_BASE_URL", "GITHUB_TOKEN")
+        }
+        try:
+            os.environ["MODEL_API_KEY"] = "sk-test"
+            os.environ["MODEL"] = "gpt-4o-mini"
+            seen: list[dict] = []
+            reply = {"text": ""}
+
+            def fake(_url, _token, method="GET", payload=None, headers=None):
+                seen.append(payload or {})
+                return {
+                    "choices": [
+                        {"message": {"content": json.dumps({"message": reply["text"]})}}
+                    ]
+                }
+
+            celebrate._http_json = fake  # type: ignore[method-assign]
+            facts = celebrate.event_facts(
+                "changes", review_body="Please cover the empty password case."
+            )
+            reply["text"] = "One more pass on the empty password case — you have this @{author}."
+            with redirect_stderr(io.StringIO()):
+                got = celebrate.ask_model(
+                    "changes", "fix: login form", "", "alice", "@alice", [], facts
+                )
+            # The review names the work, so a line about it is specific.
+            self.assertEqual(got, reply["text"])
+            user = json.loads(seen[-1]["messages"][1]["content"])
+            self.assertEqual(user["review"], "Please cover the empty password case.")
+            self.assertNotIn("merged_by", user)
+            self.assertIn("do not quote it", seen[-1]["messages"][0]["content"])
+
+            facts = celebrate.event_facts(
+                "merge", additions="40", deletions="12", changed_files="3",
+                merged_by="carol", author="alice",
+            )
+            reply["text"] = "The login form landed in 3 files — thank you {authors}."
+            with redirect_stderr(io.StringIO()):
+                got = celebrate.ask_model(
+                    "merge", "fix: login form", "", "alice", "@alice and @carol",
+                    [], facts,
+                )
+            self.assertEqual(got, reply["text"])
+            user = json.loads(seen[-1]["messages"][1]["content"])
+            self.assertEqual(
+                user["size"], {"additions": 40, "deletions": 12, "changed_files": 3}
+            )
+            self.assertEqual(user["merged_by"], "carol")
+            self.assertNotIn("review", user)
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
     def test_already_cheered_finds_the_marker(self) -> None:
         celebrate = _load()
         legacy = [{"body": "<!-- merge-cheer -->\nMerged — thank you @alice.\n"}]
@@ -1500,6 +1673,69 @@ class CelebrateTest(unittest.TestCase):
         self.assertEqual(celebrate.LOCALES["en"], celebrate.DEFAULT_MESSAGES)
         for code, pack in celebrate.LOCALES.items():
             self.assertEqual(set(pack), set(celebrate.DEFAULT_MESSAGES), code)
+
+    def test_model_voice_changes_with_the_moment(self) -> None:
+        celebrate = _load()
+        merge = celebrate.model_system("merge")
+        changes = celebrate.model_system("changes")
+        closed = celebrate.model_system("closed")
+        self.assertEqual(len({merge, changes, closed}), 3)
+        self.assertIn("glad", merge)
+        self.assertIn("Name what landed", merge)
+        self.assertIn("supportive", changes)
+        self.assertIn("Do not quote the review", changes)
+        self.assertIn("ping the reviewer", changes)
+        self.assertIn("kind", closed)
+        self.assertIn("No joke", closed)
+        self.assertEqual(celebrate.model_system("other"), merge)
+        for text in (merge, changes, closed):
+            self.assertIn("JSON only", text)
+            self.assertIn("Never name a person other than @{author}", text)
+        saved = {
+            key: os.environ.pop(key, None)
+            for key in ("MODEL", "MODEL_API_KEY", "MODEL_BASE_URL", "GITHUB_TOKEN")
+        }
+        try:
+            os.environ["MODEL_API_KEY"] = "sk-test"
+            os.environ["MODEL"] = "gpt-4o-mini"
+            seen: list[dict] = []
+            replies = iter(
+                [
+                    "The login form fix is close — you have this @{author}.",
+                    "Thanks @{author}!",
+                    "Great job on the dashboard rewrite — thanks @{author}.",
+                ]
+            )
+
+            def fake(_url, _token, method="GET", payload=None, headers=None):
+                seen.append(payload or {})
+                line = next(replies)
+                return {"choices": [{"message": {"content": json.dumps({"message": line})}}]}
+
+            celebrate._http_json = fake  # type: ignore[method-assign]
+            self.assertEqual(
+                celebrate.ask_model(
+                    "changes", "fix: login form", "", "alice", "@alice", ["src/login.py"]
+                ),
+                "The login form fix is close — you have this @{author}.",
+            )
+            self.assertEqual(seen[0]["messages"][0]["content"], changes)
+            self.assertEqual(seen[0]["max_tokens"], 60)
+            self.assertIsNone(
+                celebrate.ask_model("closed", "fix: login form", "", "alice", "@alice")
+            )
+            self.assertEqual(seen[1]["messages"][0]["content"], closed)
+            self.assertIsNone(
+                celebrate.ask_model(
+                    "merge", "fix: login form", "", "alice", "@alice", ["src/login.py"]
+                )
+            )
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
     def test_model_line_with_an_invented_login_is_dropped(self) -> None:
         celebrate = _load()

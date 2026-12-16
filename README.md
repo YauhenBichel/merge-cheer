@@ -129,6 +129,13 @@ falls back to the stdlib line.
 the stdlib line — it is not retried. The Action still does not check
 out the pull request head.
 
+The model gets a short mood for each moment. On merge it is glad and
+names what landed. On changes requested it is supportive, names the
+work, and does not quote the review or ping the reviewer. On a close
+without merge it is kind and names the attempt, with no joke. The reply
+is still JSON with one line, and a generic or off-topic line still falls
+back to the stdlib copy.
+
 If the model cannot be reached — no reply within 20 seconds, a network
 error, a strange reply, or a malformed key or base URL — the default
 thank-you is posted anyway. The job logs `model skipped: <reason>` and a

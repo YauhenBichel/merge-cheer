@@ -696,8 +696,8 @@ class CelebrateTest(unittest.TestCase):
         self.assertIn("GIF on merge", html)
         self.assertIn("What happens on merge", html)
         self.assertIn("Merged — thank you @alice", html)
-        self.assertIn("Merged the README", html)
-        self.assertIn("Merged the README", readme)
+        self.assertIn("Landed the README", html)
+        self.assertIn("Landed the README", readme)
         self.assertIn("random theme", html)
         self.assertIn("random theme", readme)
         self.assertIn("topic: title", readme)
@@ -1130,7 +1130,7 @@ class CelebrateTest(unittest.TestCase):
             with redirect_stdout(buf):
                 code = celebrate.main()
             self.assertEqual(code, 0)
-            self.assertIn("A bit more work on login — you have this @alice.", buf.getvalue())
+            self.assertIn("A bit more on the login — you've got this @alice.", buf.getvalue())
             self.assertNotIn("@bob", buf.getvalue())
 
             os.environ.pop("REVIEW_STATE", None)
@@ -1141,7 +1141,7 @@ class CelebrateTest(unittest.TestCase):
             with redirect_stdout(buf):
                 code = celebrate.main()
             self.assertEqual(code, 0)
-            self.assertIn("Merged the login — thank you @alice and @bob.", buf.getvalue())
+            self.assertIn("Landed the login — thank you @alice and @bob.", buf.getvalue())
         finally:
             for key, value in saved.items():
                 if value is None:
@@ -1408,7 +1408,7 @@ class CelebrateTest(unittest.TestCase):
                 "en",
                 "merge",
             ),
-            "Merged the README — thank you @{author}.",
+            "Landed the README — thank you @{author}.",
         )
         self.assertEqual(
             celebrate.with_title_hint(
@@ -1417,7 +1417,7 @@ class CelebrateTest(unittest.TestCase):
                 "en",
                 "changes",
             ),
-            "A bit more work on login — you have this @{author}.",
+            "A bit more on the login — you've got this @{author}.",
         )
         self.assertEqual(
             celebrate.with_title_hint(
@@ -1458,7 +1458,7 @@ class CelebrateTest(unittest.TestCase):
                 "merge",
                 ["README.md"],
             ),
-            "Merged the README — thank you @{author}.",
+            "Landed the README — thank you @{author}.",
         )
         self.assertTrue(
             celebrate.cheer_is_specific(
@@ -1509,6 +1509,72 @@ class CelebrateTest(unittest.TestCase):
         self.assertEqual(celebrate.display_hint("readme"), "README")
         self.assertEqual(
             celebrate.display_hint("readme-contributors"), "readme-contributors"
+        )
+
+    def test_english_stock_lines_sound_like_a_person(self) -> None:
+        celebrate = _load()
+        stock = celebrate.DEFAULT_MESSAGES
+        cases = [
+            ("merge", "fix: login form", [], "Landed the login form — thank you @{author}."),
+            (
+                "changes",
+                "fix: login form",
+                [],
+                "A bit more on the login form — you've got this @{author}.",
+            ),
+            (
+                "closed",
+                "fix: login pass",
+                [],
+                "Closed the login pass — thank you for the work @{author}.",
+            ),
+            ("merge", "chore: bump", ["README.md"], "Landed the README — thank you @{author}."),
+            ("merge", "feat: add python client", [], "Landed python client — thank you @{author}."),
+        ]
+        for moment, title, files, want in cases:
+            with self.subTest(moment=moment, title=title):
+                self.assertEqual(
+                    celebrate.with_title_hint(stock[moment], title, "en", moment, files),
+                    want,
+                )
+        for moment in ("merge", "changes", "closed"):
+            with self.subTest(moment=moment, hint="none"):
+                self.assertEqual(
+                    celebrate.with_title_hint(stock[moment], "fix: ci", "en", moment),
+                    stock[moment],
+                )
+        keys = (
+            "PR_TITLE", "PR_BODY", "PR_LABELS", "DRY_RUN", "PR_AUTHOR", "PR_NUMBER",
+            "GITHUB_OUTPUT", "GITHUB_REPOSITORY", "GITHUB_TOKEN", "MODEL",
+            "MODEL_API_KEY", "MODEL_BASE_URL", "MESSAGE", "LOCALE",
+        )
+        saved = {key: os.environ.pop(key, None) for key in keys}
+        try:
+            os.environ["DRY_RUN"] = "1"
+            os.environ["PR_AUTHOR"] = "alice"
+            os.environ["PR_NUMBER"] = "1"
+            os.environ["PR_TITLE"] = "fix: login form"
+            os.environ["GITHUB_TOKEN"] = "token"
+            os.environ["GITHUB_REPOSITORY"] = "org/repo"
+            os.environ["MESSAGE"] = "Shipped it — high five @{author}."
+            celebrate.list_github_comments = lambda *_a, **_k: []  # type: ignore[method-assign]
+            celebrate.list_pr_commit_messages = lambda *_a, **_k: []  # type: ignore[method-assign]
+            celebrate.list_pr_files = lambda *_a, **_k: ["src/login.py"]  # type: ignore[method-assign]
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(celebrate.main(), 0)
+            self.assertIn("\nShipped it — high five @alice.\n", buf.getvalue())
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+        self.assertEqual(
+            celebrate.with_title_hint(
+                celebrate.LOCALES["es"]["merge"], "fix: login form", "es", "merge"
+            ),
+            "Fusionado login form — gracias @{author}.",
         )
 
     def test_model_warns_when_the_api_key_is_missing(self) -> None:
@@ -1622,7 +1688,7 @@ class CelebrateTest(unittest.TestCase):
                 code = celebrate.main()
             out = buf.getvalue()
             self.assertEqual(code, 0)
-            self.assertIn("Merged the login form — thank you @alice.", out)
+            self.assertIn("Landed the login form — thank you @alice.", out)
             self.assertNotIn("celebrate", out.split("\n")[1])
         finally:
             for key, value in saved.items():
@@ -1697,7 +1763,7 @@ class CelebrateTest(unittest.TestCase):
             with redirect_stdout(buf):
                 code = celebrate.main()
             self.assertEqual(code, 0)
-            self.assertIn("Merged the login — thank you @alice.", buf.getvalue())
+            self.assertIn("Landed the login — thank you @alice.", buf.getvalue())
             self.assertIn(".gif", buf.getvalue())
             self.assertIn("<!-- merge-cheer:merge -->", buf.getvalue())
 
@@ -1709,7 +1775,7 @@ class CelebrateTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("https://example.test/team/ship.gif", buf.getvalue())
             self.assertIn("Come hang out on Discord — https://discord.gg/your-invite", buf.getvalue())
-            self.assertIn("Merged the login — thank you @alice.", buf.getvalue())
+            self.assertIn("Landed the login — thank you @alice.", buf.getvalue())
 
             os.environ.pop("CUSTOM_GIFS", None)
             os.environ.pop("NOTE", None)
@@ -1720,7 +1786,7 @@ class CelebrateTest(unittest.TestCase):
             with redirect_stdout(buf):
                 code = celebrate.main()
             self.assertEqual(code, 0)
-            self.assertIn("Merged the login — thank you @alice.", buf.getvalue())
+            self.assertIn("Landed the login — thank you @alice.", buf.getvalue())
             self.assertNotIn("skip: already cheered", buf.getvalue())
         finally:
             for key, value in saved.items():
@@ -1965,7 +2031,7 @@ class CelebrateTest(unittest.TestCase):
             with redirect_stdout(buf):
                 code = celebrate.main()
             self.assertEqual(code, 0)
-            self.assertIn("A bit more work on login — you have this @alice.", buf.getvalue())
+            self.assertIn("A bit more on the login — you've got this @alice.", buf.getvalue())
             self.assertIn("gifs/yeah/", buf.getvalue())
             self.assertNotIn("Merged — thank you", buf.getvalue())
         finally:

@@ -319,10 +319,11 @@ def allowed_topics() -> str:
 
 
 def normalize_topic(value: str) -> str:
-    raw = (value or "auto").strip().lower().replace("_", "-")
-    if raw in ("", "auto"):
+    """Empty means title, like the Action default. auto stays random."""
+    raw = (value or "").strip().lower().replace("_", "-")
+    if raw == "auto":
         return "auto"
-    if raw == "title":
+    if raw in ("", "title"):
         return "title"
     return ALIASES.get(raw, "")
 

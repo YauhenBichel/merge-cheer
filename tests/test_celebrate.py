@@ -328,9 +328,32 @@ class CelebrateTest(unittest.TestCase):
 
     def test_auto_topic_picks_a_shipped_group(self) -> None:
         celebrate = _load()
-        for topic in ("auto", ""):
-            group = celebrate.resolve_group("feat: add login", topic, seed="12")
-            self.assertIn(group, celebrate.GROUPS)
+        group = celebrate.resolve_group("feat: add login", "auto", seed="12")
+        self.assertIn(group, celebrate.GROUPS)
+
+    def test_unset_topic_picks_from_the_title(self) -> None:
+        celebrate = _load()
+        for topic in ("", "   ", "title", "Title"):
+            with self.subTest(topic=topic):
+                self.assertEqual(celebrate.normalize_topic(topic), "title")
+        for number in range(1, 40):
+            self.assertEqual(
+                celebrate.resolve_group("fix: leak", "", seed=str(number)),
+                celebrate.resolve_group("fix: leak", "title", seed=str(number)),
+            )
+        self.assertEqual(celebrate.moment_topic("merge", "", "", ""), "title")
+
+    def test_auto_and_pinned_topics_still_win_over_the_title(self) -> None:
+        celebrate = _load()
+        self.assertEqual(celebrate.normalize_topic("auto"), "auto")
+        self.assertEqual(
+            celebrate.resolve_group("docs: readme pass", "ship", seed="7"), "ship"
+        )
+        groups = {
+            celebrate.resolve_group("docs: readme pass", "auto", seed=str(number))
+            for number in range(1, 80)
+        }
+        self.assertGreater(len(groups), 1)
 
     def test_auto_topic_ignores_title_keywords(self) -> None:
         celebrate = _load()

@@ -16,3 +16,7 @@ Notable changes to Merge Cheer. Releases and their full notes are on the
   supportive on changes requested (no review quotes, no reviewer ping),
   kind on close (no joke). Same JSON reply, same 60-token limit, same
   stdlib fallback. (#116)
+- An empty `topic` now means `title` everywhere, also when `celebrate.py`
+  is called with no topic. Before, an empty value fell back to the random
+  `auto` pick. This changes the GIF for any repo that leaves `topic` unset.
+  Set `topic: auto` to keep the random theme. The README says so. (#105)

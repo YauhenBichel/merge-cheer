@@ -324,8 +324,12 @@ Pin a group:
     topic: ship   # or party, comic, sunny, game, sticker, yeah
 ```
 
-`topic` is `auto` when unset: a random shipped theme, then one GIF in
-that group. Different PR numbers can land on different groups. Allowed
+`topic` is `title` when unset: the group comes from the PR title and
+body, so a docs change gets a docs GIF. **This changes the GIF for every
+repo that does not set `topic`.** To keep the old random mood, set
+`topic: auto`: a random shipped theme, seeded by the pull request
+number, then one GIF in that group. Different PR numbers can land on
+different groups. Allowed
 names: `auto`, `title`, `ship`, `fix`, `docs`, `tests`, `cleanup`,
 `celebration`, `welcome`, `party`, `space`, `magic`, `coffee`, `robot`,
 `comic`, `sunny`, `game`, `sticker`, `yeah`, `devops`, `sre`, `qa`,

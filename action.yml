@@ -150,6 +150,11 @@ runs:
         REVIEW_STATE: ${{ github.event.review.state }}
         REVIEW_AUTHOR: ${{ github.event.review.user.login }}
         REVIEW_AUTHOR_TYPE: ${{ github.event.review.user.type }}
+        REVIEW_BODY: ${{ github.event.review.body }}
+        PR_ADDITIONS: ${{ github.event.pull_request.additions }}
+        PR_DELETIONS: ${{ github.event.pull_request.deletions }}
+        PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        PR_MERGED_BY: ${{ github.event.pull_request.merged_by.login }}
         GITHUB_REPOSITORY: ${{ github.repository }}
         ACTION_REPO: ${{ github.action_repository }}
         ACTION_REF: ${{ github.action_ref }}

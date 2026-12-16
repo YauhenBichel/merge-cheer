@@ -129,6 +129,14 @@ falls back to the stdlib line.
 the stdlib line — it is not retried. The Action still does not check
 out the pull request head.
 
+The line also uses what GitHub already sends with the event, with no
+extra API call: the review text on a changes request (so the line can
+name the work, without quoting it), the size of a merge (`additions`,
+`deletions`, `changed_files`), and `merged_by`. Whoever clicked Merge is
+thanked with the authors when they are not the author and not a bot.
+Without a model key the stdlib merge line says how many files landed,
+for example `Merged the login form (3 files) — thank you @alice and @carol.`
+
 If the model cannot be reached — no reply within 20 seconds, a network
 error, a strange reply, or a malformed key or base URL — the default
 thank-you is posted anyway. The job logs `model skipped: <reason>` and a

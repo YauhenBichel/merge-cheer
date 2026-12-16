@@ -93,11 +93,14 @@ request head.
 
 ### Use a model
 
-Zero-config stays `Merged — thank you @author`, or `Merged the login form
-— thank you @author` when the title has a usable word. The line names one or
+Zero-config stays `Merged — thank you @author`, or `Landed the login form
+— thank you @author` when the title has a usable word. With a hint, changes
+requested reads `A bit more on the login form — you've got this @author`
+and a close reads `Closed the login form — thank you for the work @author`
+(English only; other locales keep their line). The line names one or
 two words from the title after `feat:` / `fix:` / `docs:`. It uses a changed
 file name only when the title has no good phrase or only a language name
-(`feat: add python client` + `README.md` gives `Merged the README`). Add repository secret
+(`feat: add python client` + `README.md` gives `Landed the README`). Add repository secret
 `OPENAI_API_KEY` and copy
 [examples/celebrate-openai.yml](examples/celebrate-openai.yml). Live
 demo: [merge-cheer #53](https://github.com/YauhenBichel/merge-cheer/pull/53#issuecomment-5574024316)

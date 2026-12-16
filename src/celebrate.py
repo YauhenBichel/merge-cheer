@@ -1348,6 +1348,15 @@ def work_hint(title: str, files: list[str] | None = None) -> str:
     return display_hint(file_hint(files) or phrase)
 
 
+# English stock lines once we know what the work is. No hint keeps
+# DEFAULT_MESSAGES: plain is better than fake clever.
+EN_HINTED = {
+    "merge": "Landed {the}{hint} — thank you @{{author}}.",
+    "changes": "A bit more on {the}{hint} — you've got this @{{author}}.",
+    "closed": "Closed {the}{hint} — thank you for the work @{{author}}.",
+}
+
+
 def with_title_hint(
     message: str,
     title: str,
@@ -1361,6 +1370,9 @@ def with_title_hint(
     if not hint or hint.lower() in text.lower() or " — " not in text:
         return text
     loc = normalize_locale(locale)
+    if loc == "en" and text == DEFAULT_MESSAGES.get(moment):
+        the = "" if is_weak_hint(hint.split()[0]) else "the "
+        return EN_HINTED[moment].format(the=the, hint=hint)
     if loc == "en" and moment == "changes":
         insert = f" on {hint} — "
     elif loc == "en" and is_weak_hint(hint.split()[0]):

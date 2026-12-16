@@ -8,6 +8,10 @@ Notable changes to Merge Cheer. Releases and their full notes are on the
 - The model line is dropped when it names a person other than the
   pull request's people, a file that was not sent, or gives advice; the
   stdlib thank-you is posted instead (#108).
+- The cheer line uses GitHub event facts it already had: the review text
+  on a changes request, the merge size, and `merged_by`, who is now
+  thanked with the authors. The stdlib merge line says how many files
+  landed (#103).
 - The stdlib thank-you names one or two words from the title, not up to
   eight. A language name (python, java) counts as weak, so a changed file
   name is used instead, with no "the" in front of a language. README.md

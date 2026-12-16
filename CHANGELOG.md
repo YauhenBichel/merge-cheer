@@ -12,6 +12,15 @@ Notable changes to Merge Cheer. Releases and their full notes are on the
   on a changes request, the merge size, and `merged_by`, who is now
   thanked with the authors. The stdlib merge line says how many files
   landed (#103).
+- The stdlib thank-you names one or two words from the title, not up to
+  eight. A language name (python, java) counts as weak, so a changed file
+  name is used instead, with no "the" in front of a language. README.md
+  shows as `README`. (#115)
+- English stock lines sound more like a person when there is a hint:
+  `Landed the login form — thank you @alice.`, `A bit more on the login
+  form — you've got this @alice.`, `Closed the login form — thank you for
+  the work @alice.` No hint keeps `Merged — thank you @alice.` Other
+  locales and a pinned message are unchanged. (#117)
 - The model's system prompt has a mood for each moment: glad on merge,
   supportive on changes requested (no review quotes, no reviewer ping),
   kind on close (no joke). Same JSON reply, same 60-token limit, same

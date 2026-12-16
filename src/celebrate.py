@@ -1335,8 +1335,33 @@ _TYPE_PREFIX = re.compile(
 )
 
 
+PHRASE_WORDS = 2
+# Language names say little about the work, and read badly after "the".
+_WEAK_WORDS = frozenset(
+    {
+        "python",
+        "java",
+        "javascript",
+        "typescript",
+        "golang",
+        "rust",
+        "ruby",
+        "kotlin",
+        "swift",
+        "cpp",
+        "csharp",
+        "php",
+        "scala",
+        "perl",
+        "haskell",
+        "elixir",
+    }
+)
+_README = re.compile(r"^readme(\.[a-z0-9]+)?$")
+
+
 def title_phrase(title: str) -> str:
-    """Short G-rated remainder of the title, without the conventional prefix."""
+    """One or two G-rated title words, without the conventional prefix."""
     text = _TYPE_PREFIX.sub("", (title or "").strip())
     words: list[str] = []
     for word in re.findall(r"[a-z0-9][a-z0-9._-]{2,}", text.lower()):
@@ -1345,12 +1370,9 @@ def title_phrase(title: str) -> str:
         if not is_grated(word):
             continue
         words.append(word)
-        if len(words) >= 8:
+        if len(words) >= PHRASE_WORDS:
             break
-    phrase = " ".join(words)
-    if len(phrase) > 72:
-        phrase = phrase[:72].rsplit(" ", 1)[0]
-    return phrase
+    return " ".join(words)
 
 
 def file_hint(files: list[str] | None) -> str:
@@ -1371,9 +1393,34 @@ def file_hint(files: list[str] | None) -> str:
     return ""
 
 
+def is_weak_hint(hint: str) -> bool:
+    """True when the hint names a language (python, java) and not the work."""
+    return any(word in _WEAK_WORDS for word in (hint or "").lower().split())
+
+
+def display_hint(hint: str) -> str:
+    """Show README.md as README, the way people write it."""
+    return " ".join(
+        _README.sub(lambda m: "README" + (m.group(1) or ""), word)
+        for word in (hint or "").split()
+    )
+
+
 def work_hint(title: str, files: list[str] | None = None) -> str:
-    """Name the work: title phrase first, then a file name."""
-    return title_phrase(title) or title_hint(title) or file_hint(files)
+    """Name the work: a clean title phrase first, else a file name."""
+    phrase = title_phrase(title) or title_hint(title)
+    if phrase and not is_weak_hint(phrase):
+        return display_hint(phrase)
+    return display_hint(file_hint(files) or phrase)
+
+
+# English stock lines once we know what the work is. No hint keeps
+# DEFAULT_MESSAGES: plain is better than fake clever.
+EN_HINTED = {
+    "merge": "Landed {the}{hint} — thank you @{{author}}.",
+    "changes": "A bit more on {the}{hint} — you've got this @{{author}}.",
+    "closed": "Closed {the}{hint} — thank you for the work @{{author}}.",
+}
 
 
 def with_title_hint(
@@ -1391,14 +1438,20 @@ def with_title_hint(
     """
     text = message or ""
     hint = work_hint(title, files)
-    if not hint or hint in text.lower() or " — " not in text:
+    if not hint or hint.lower() in text.lower() or " — " not in text:
         return text
     loc = normalize_locale(locale)
     size = size_hint(facts) if moment == "merge" else ""
+    if loc == "en" and text == DEFAULT_MESSAGES.get(moment):
+        the = "" if is_weak_hint(hint.split()[0]) else "the "
+        said = f"{hint} ({size})" if size else hint
+        return EN_HINTED[moment].format(the=the, hint=said)
     if loc == "en" and moment == "changes":
         insert = f" on {hint} — "
     elif loc == "en" and size:
         insert = f" the {hint} ({size}) — "
+    elif loc == "en" and is_weak_hint(hint.split()[0]):
+        insert = f" {hint} — "
     elif loc == "en":
         insert = f" the {hint} — "
     elif loc == "ja":

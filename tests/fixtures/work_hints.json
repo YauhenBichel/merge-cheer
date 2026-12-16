@@ -1,0 +1,16 @@
+[
+  {"title": "fix: login form", "files": ["src/celebrate.py"], "hint": "login form",
+   "line": "Landed the login form — thank you @{author}."},
+  {"title": "feat: add python client", "files": ["README.md"], "hint": "README",
+   "line": "Landed the README — thank you @{author}."},
+  {"title": "feat: add python client", "files": [], "hint": "python client",
+   "line": "Landed python client — thank you @{author}."},
+  {"title": "chore: bump", "files": ["README.md"], "hint": "README",
+   "line": "Landed the README — thank you @{author}."},
+  {"title": "Update README.md", "files": [], "hint": "README.md",
+   "line": "Landed the README.md — thank you @{author}."},
+  {"title": "docs: groq workflow example fixture for the gateway", "files": ["docs/groq.md"],
+   "hint": "groq workflow", "line": "Landed the groq workflow — thank you @{author}."},
+  {"title": "fix(java): retry on timeout", "files": ["src/retry/Backoff.java"], "hint": "retry timeout",
+   "line": "Landed the retry timeout — thank you @{author}."}
+]

@@ -93,8 +93,14 @@ request head.
 
 ### Use a model
 
-Zero-config stays `Merged — thank you @author`, or `Merged the readme
-— thank you @author` when the title has a usable word. Add repository secret
+Zero-config stays `Merged — thank you @author`, or `Landed the login form
+— thank you @author` when the title has a usable word. With a hint, changes
+requested reads `A bit more on the login form — you've got this @author`
+and a close reads `Closed the login form — thank you for the work @author`
+(English only; other locales keep their line). The line names one or
+two words from the title after `feat:` / `fix:` / `docs:`. It uses a changed
+file name only when the title has no good phrase or only a language name
+(`feat: add python client` + `README.md` gives `Landed the README`). Add repository secret
 `OPENAI_API_KEY` and copy
 [examples/celebrate-openai.yml](examples/celebrate-openai.yml). Live
 demo: [merge-cheer #53](https://github.com/YauhenBichel/merge-cheer/pull/53#issuecomment-5574024316)
@@ -135,7 +141,7 @@ name the work, without quoting it), the size of a merge (`additions`,
 `deletions`, `changed_files`), and `merged_by`. Whoever clicked Merge is
 thanked with the authors when they are not the author and not a bot.
 Without a model key the stdlib merge line says how many files landed,
-for example `Merged the login form (3 files) — thank you @alice and @carol.`
+for example `Landed the login form (3 files) — thank you @alice and @carol.`
 
 The model gets a short mood for each moment. On merge it is glad and
 names what landed. On changes requested it is supportive, names the
